@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bubble Shooter Game</title>
+
+  <style>
+    body {
+      margin: 0;
+      background: #222;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      color: #fff;
+      font-family: sans-serif;
+      overflow: hidden;
+    }
+
+    canvas {
+      background: #111;
+      border: 2px solid #00e0ff;
+      border-radius: 10px;
+    }
+
+    h1 {
+      margin-bottom: 10px;
+      color: #00e0ff;
+    }
+  </style>
+</head>
+
+<body>
+
+  <h1>🎯 Bubble Shooter</h1>
+
+  <canvas id="gameCanvas" width="480" height="640"></canvas>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const rows = 8;
+    const cols = 10;
+    const bubbleRadius = 20;
+    const bubbleColors = ["#ff4b5c", "#56cbf9", "#ffcc29", "#20bf55", "#9b59b6"];
+
+    let bubbles = [];
+    let shooter = { x: canvas.width / 2, y: canvas.height - 30, angle: 0 };
+    let bullet = null;
+
+    let currentBubble = null;
+    let nextBubble = bubbleColors[Math.floor(Math.random() * bubbleColors.length)];
+
+    function createGrid() {
+      for (let row = 0; row < rows; row++) {
+        bubbles[row] = [];
+        for (let col = 0; col < cols; col++) {
+          const color = bubbleColors[Math.floor(Math.random() * bubbleColors.length)];
+          const x = col * (bubbleRadius * 2) + bubbleRadius + (row % 2 ? bubbleRadius : 0);
+          const y = row * (bubbleRadius * 2 - 4) + bubbleRadius + 10;
+          bubbles[row][col] = { x, y, color, active: true };
+        }
+      }
+    }
+
+    function drawBubbles() {
+      for (let row of bubbles) {
+        for (let bubble of row) {
+          if (bubble.active) {
+            ctx.beginPath();
+            ctx.arc(bubble.x, bubble.y, bubbleRadius, 0, Math.PI * 2);
+            ctx.fillStyle = bubble.color;
+            ctx.fill();
+            ctx.strokeStyle = "#000";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+        }
+      }
+    }
+
+    function drawShooter() {
+      ctx.save();
+      ctx.translate(shooter.x, shooter.y);
+      ctx.rotate(shooter.angle);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -30);
+      ctx.strokeStyle = "#00e0ff";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawNextBubble() {
+      ctx.beginPath();
+      ctx.arc(canvas.width - 50, canvas.height - 50, bubbleRadius, 0, Math.PI * 2);
+      ctx.fillStyle = nextBubble;
+      ctx.fill();
+
+      ctx.font = "14px Arial";
+      ctx.fillStyle = "#fff";
+      ctx.fillText("Next", canvas.width - 70, canvas.height - 70);
+    }
+
+    function shootBubble() {
+      if (!bullet) {
+        if (!currentBubble) {
+          currentBubble = bubbleColors[Math.floor(Math.random() * bubbleColors.length)];
+        }
+
+        bullet = {
+          x: shooter.x,
+          y: shooter.y - 20,
+          dx: Math.sin(-shooter.angle) * 6,
+          dy: -Math.cos(shooter.angle) * 6,
+          color: currentBubble
+        };
+
+        currentBubble = nextBubble;
+        nextBubble = bubbleColors[Math.floor(Math.random() * bubbleColors.length)];
+      }
+    }
+
+    function drawBullet() {
+      if (bullet) {
+        ctx.beginPath();
+        ctx.arc(bullet.x, bullet.y, bubbleRadius, 0, Math.PI * 2);
+        ctx.fillStyle = bullet.color;
+        ctx.fill();
+      }
+    }
+
+    function findConnected(bubble, color, visited = new Set()) {
+      const connected = [];
+      for (let row of bubbles) {
+        for (let b of row) {
+          if (b.active && b.color === color && !visited.has(b)) {
+            const dist = Math.hypot(b.x - bubble.x, b.y - bubble.y);
+            if (dist < bubbleRadius * 2 + 2) {
+              visited.add(b);
+              connected.push(b);
+              connected.push(...findConnected(b, color, visited));
+            }
+          }
+        }
+      }
+      return connected;
+    }
+
+    function moveBullet() {
+      if (bullet) {
+        bullet.x += bullet.dx;
+        bullet.y += bullet.dy;
+
+        if (bullet.x - bubbleRadius <= 0 || bullet.x + bubbleRadius >= canvas.width) {
+          bullet.dx *= -1;
+        }
+
+        for (let row of bubbles) {
+          for (let bubble of row) {
+            if (bubble.active) {
+              const dist = Math.hypot(bullet.x - bubble.x, bullet.y - bubble.y);
+              if (dist < bubbleRadius * 2 - 2) {
+                const newBubble = { x: bullet.x, y: bullet.y, color: bullet.color, active: true };
+                bullet = null;
+
+                const connected = findConnected(newBubble, newBubble.color);
+                if (connected.length >= 3) {
+                  connected.forEach(b => (b.active = false));
+                } else {
+                  bubbles.push([newBubble]);
+                }
+                return;
+              }
+            }
+          }
+        }
+
+        if (bullet.y < bubbleRadius) bullet = null;
+      }
+    }
+
+    function gameLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawBubbles();
+      drawShooter();
+      drawBullet();
+      drawNextBubble();
+      moveBullet();
+      requestAnimationFrame(gameLoop);
+    }
+
+    document.addEventListener("mousemove", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const dx = e.clientX - rect.left - shooter.x;
+      const dy = e.clientY - rect.top - shooter.y;
+      shooter.angle = Math.atan2(dx, -dy);
+    });
+
+    document.addEventListener("click", shootBubble);
+
+    document.addEventListener("keydown", (e) => {
+      if (e.code === "Space") {
+        let t = currentBubble;
+        currentBubble = nextBubble;
+        nextBubble = t;
+      }
+    });
+
+    createGrid();
+    gameLoop();
+  </script>
+
+</body>
+</html>
+
